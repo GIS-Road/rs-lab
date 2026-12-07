@@ -1,0 +1,15 @@
+.venv/
+.venv312/
+__pycache__/
+*.py[cod]
+*.pt
+*.tif
+*.gpkg
+*.png
+!web/preview_base.png
+outputs/*
+data/*
+!outputs/.gitkeep
+!data/.gitkeep
+.DS_Store
+Thumbs.db

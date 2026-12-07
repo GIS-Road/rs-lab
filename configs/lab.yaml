@@ -1,0 +1,62 @@
+project: geoai-lab
+seed: 42
+
+paths:
+  data: data
+  outputs: outputs
+  web: web
+
+scene:
+  name: demo_city
+  width: 512
+  height: 512
+  crs: EPSG:32649
+  origin_x: 420000.0
+  origin_y: 2760000.0
+  resolution_m: 2.0
+  n_bands: 6
+
+bands:
+  # 本示例影像的波段顺序（刻意做成与 HLS 不同，用来演示对齐）
+  scene_order: [BLUE, GREEN, RED, NIR, SWIR1, SWIR2]
+  # Prithvi-EO-2.0 预训练时 HLS 的固定顺序
+  prithvi_order: [BLUE, GREEN, RED, NIR_NARROW, SWIR_1, SWIR_2]
+  # 别名映射：把不同数据源的命名统一到标准名
+  aliases:
+    NIR_NARROW: NIR
+    SWIR_1: SWIR1
+    SWIR_2: SWIR2
+    B02: BLUE
+    B03: GREEN
+    B04: RED
+    B08: NIR
+    B11: SWIR1
+    B12: SWIR2
+  # HLS 全球统计（反射率尺度），仅在喂 Prithvi 时使用
+  hls_mean: [0.0746, 0.0777, 0.0768, 0.2661, 0.1727, 0.1034]
+  hls_std:  [0.0450, 0.0475, 0.0486, 0.1170, 0.0826, 0.0681]
+  dn_scale: 0.0001
+
+labels:
+  # 0 背景 / 1 建筑 / 2 水体 / 3 植被
+  names: [background, building, water, vegetation]
+
+model:
+  chip_size: 64
+  stride: 32
+  batch_size: 8
+  epochs: 5
+  lr: 0.001
+  probe_lr: 0.01
+  device: auto
+  val_ratio: 0.2
+
+change:
+  threshold: 0.45
+  min_area_px: 20
+
+viz:
+  width_px: 900
+  palette: ["#0C447C", "#185FA5", "#378ADD", "#5BA3E8", "#85B7EB", "#B5D4F4"]
+  class_colors: ["#F1EFE8", "#185FA5", "#378ADD", "#639922"]
+  accent: "#0C447C"

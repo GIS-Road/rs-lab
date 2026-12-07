@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>geoai-lab | AI 遥感全链路演示</title>
+<style>
+  :root { --c1:#0C447C; --c2:#185FA5; --c3:#378ADD; --c4:#5BA3E8; --c5:#85B7EB; --c6:#B5D4F4; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:28px 16px 48px; background:#F7F9FC; color:#1B2A3A;
+         font-family:"Microsoft YaHei","PingFang SC","Segoe UI",sans-serif; font-size:14px; }
+  .wrap { max-width:900px; margin:0 auto; }
+  h1 { font-size:22px; font-weight:500; color:var(--c1); margin:0 0 6px; }
+  .sub { color:#5F6B7A; font-size:13px; margin-bottom:20px; line-height:1.7; }
+  .toolbar { display:flex; flex-wrap:wrap; gap:12px; align-items:center;
+             background:#fff; border:1px solid #E3EAF3; border-radius:12px;
+             padding:14px 18px; margin-bottom:16px; }
+  .toolbar label { display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-size:13px; }
+  .toolbar input[type=checkbox] { accent-color:var(--c2); width:15px; height:15px; }
+  .spacer { flex:1; }
+  button { background:var(--c1); color:#fff; border:0; border-radius:8px;
+           padding:9px 18px; font-size:13px; cursor:pointer; font-family:inherit; }
+  button:hover { background:var(--c2); }
+  button:disabled { background:#B9C4D0; cursor:not-allowed; }
+  .canvas-box { background:#fff; border:1px solid #E3EAF3; border-radius:12px;
+                padding:12px; overflow:hidden; }
+  canvas { display:block; width:100%; height:auto; border-radius:6px; }
+  .cards { display:flex; gap:12px; flex-wrap:wrap; margin-top:16px; }
+  .card { flex:1; min-width:170px; background:#fff; border:1px solid #E3EAF3;
+          border-radius:12px; padding:14px 16px; }
+  .card .k { font-size:12px; color:#7A8797; margin-bottom:6px; }
+  .card .v { font-size:20px; font-weight:500; color:var(--c1); }
+  .note { margin-top:18px; padding:14px 18px; background:#fff; border:1px solid #E3EAF3;
+          border-left:3px solid var(--c3); border-radius:8px; color:#4A5766;
+          font-size:13px; line-height:1.8; }
+  .warn { color:#A32D2D; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>geoai-lab · AI 遥感全链路演示</h1>
+  <div class="sub">合成示例影像上的地物提取与变化检测 · 图像与矢量均保留真实 CRS 信息 · 点击下载可导出 900px PNG</div>
+
+  <div class="toolbar">
+    <span id="layerToggles" style="display:flex;gap:14px;flex-wrap:wrap"></span>
+    <span class="spacer"></span>
+    <button id="downloadBtn">下载 PNG</button>
+  </div>
+
+  <div class="canvas-box"><canvas id="cv" width="900" height="1024"></canvas></div>
+
+  <div class="cards" id="cards"></div>
+  <div class="note" id="note"></div>
+</div>
+
+<script src="result.js"></script>
+<script>
+(function () {
+  const R = window.LAB_RESULT;
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  const btn = document.getElementById('downloadBtn');
+  const W = 900, HEADER = 62, FOOTER = 70;
+
+  if (!R) {
+    ctx.fillStyle = '#F1EFE8'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = '#0C447C'; ctx.font = '16px "Microsoft YaHei", sans-serif';
+    ctx.fillText('未找到 web/result.js', 28, 48);
+    ctx.font = '13px "Microsoft YaHei", sans-serif';
+    ctx.fillText('请先运行： .venv/Scripts/python labs/08_capstone/run.py', 28, 78);
+    btn.disabled = true;
+    return;
+  }
+
+  const toggles = document.getElementById('layerToggles');
+  R.layers.forEach((layer, i) => {
+    const label = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox'; box.checked = true; box.dataset.index = i;
+    box.addEventListener('change', draw);
+    label.appendChild(box);
+    const dot = document.createElement('span');
+    dot.textContent = layer.name;
+    label.appendChild(dot);
+    toggles.appendChild(label);
+  });
+
+  const img = new Image();
+  img.onload = draw;
+  img.onerror = function () {
+    ctx.fillStyle = '#F1EFE8'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = '#A32D2D'; ctx.font = '14px "Microsoft YaHei", sans-serif';
+    ctx.fillText('底图加载失败：请先跑 labs/01_data/run.py', 28, 48);
+  };
+  img.src = R.image;
+
+  function hexToRgba(hex, alpha) {
+    const n = parseInt(hex.slice(1), 16);
+    return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + alpha + ')';
+  }
+
+  function draw() {
+    const imgH = Math.round(W * R.height / R.width);
+    cv.width = W; cv.height = HEADER + imgH + FOOTER;
+    const sx = W / R.width, sy = imgH / R.height;
+
+    ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, cv.height);
+    ctx.fillStyle = '#0C447C'; ctx.fillRect(0, 0, W, HEADER);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '500 20px "Microsoft YaHei", sans-serif';
+    ctx.fillText(R.title || 'geoai-lab', 22, 30);
+    ctx.fillStyle = '#B5D4F4';
+    ctx.font = '12px "Microsoft YaHei", sans-serif';
+    ctx.fillText((R.subtitle || '') + '   |   ' + R.width + '×' + R.height + ' px   |   ' + R.crs, 22, 49);
+
+    if (img.complete && img.naturalWidth) ctx.drawImage(img, 0, HEADER, W, imgH);
+
+    document.querySelectorAll('#layerToggles input').forEach(box => {
+      if (!box.checked) return;
+      const layer = R.layers[Number(box.dataset.index)];
+      ctx.strokeStyle = layer.color;
+      ctx.fillStyle = hexToRgba(layer.color, 0.22);
+      ctx.lineWidth = 2;
+      (layer.features || []).forEach(feat => {
+        const geom = feat.geometry;
+        if (!geom || geom.type !== 'Polygon') return;
+        const ring = geom.coordinates[0];
+        if (!ring || !ring.length) return;
+        ctx.beginPath();
+        ring.forEach((p, k) => {
+          const x = p[0] * sx, y = HEADER + p[1] * sy;
+          if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      });
+    });
+
+    const fy = HEADER + imgH;
+    ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, fy, W, FOOTER);
+    ctx.strokeStyle = '#E3EAF3'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, fy + 0.5); ctx.lineTo(W, fy + 0.5); ctx.stroke();
+    let lx = 22;
+    R.layers.forEach(layer => {
+      ctx.fillStyle = layer.color; ctx.fillRect(lx, fy + 18, 14, 14);
+      ctx.fillStyle = '#4A5766'; ctx.font = '12px "Microsoft YaHei", sans-serif';
+      const text = layer.name + ' (' + (layer.features || []).length + ')';
+      ctx.fillText(text, lx + 20, fy + 30);
+      lx += ctx.measureText(text).width + 46;
+    });
+    ctx.fillStyle = '#7A8797'; ctx.font = '11px "Microsoft YaHei", sans-serif';
+    ctx.fillText('geoai-lab · 合成示例数据，仅用于教学；精度数字不代表真实模型水平', 22, fy + 54);
+  }
+
+  btn.addEventListener('click', function () {
+    const a = document.createElement('a');
+    a.download = 'geoai-lab-result.png';
+    a.href = cv.toDataURL('image/png');
+    a.click();
+  });
+
+  const m = R.metrics || {};
+  const cards = [
+    ['最佳阈值', m.threshold != null ? Number(m.threshold).toFixed(2) : '—'],
+    ['F1', m.f1 != null ? Number(m.f1).toFixed(3) : '—'],
+    ['IoU', m.iou != null ? Number(m.iou).toFixed(3) : '—'],
+    ['Precision', m.precision != null ? Number(m.precision).toFixed(3) : '—'],
+    ['Recall', m.recall != null ? Number(m.recall).toFixed(3) : '—']
+  ];
+  document.getElementById('cards').innerHTML = cards.map(c =>
+    '<div class="card"><div class="k">' + c[0] + '</div><div class="v">' + c[1] + '</div></div>'
+  ).join('');
+
+  document.getElementById('note').innerHTML =
+    '矢量坐标来自模型输出，经 <code>rs_lab/vector.py</code> 转为 GeoJSON 后反算到像素坐标叠加显示。' +
+    'GeoJSON 本身保留 <strong>' + R.crs + '</strong> 投影坐标；GeoJSON 规范默认 CRS84，' +
+    '导入 QGIS 时需手动指定该 CRS。<span class="warn">示例数据为合成场景，指标仅用于教学演示。</span>';
+})();
+</script>
+</body>
+</html>
